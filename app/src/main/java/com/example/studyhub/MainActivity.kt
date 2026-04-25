@@ -48,7 +48,9 @@ import com.example.studyhub.ui.theme.StudyHubTheme
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.toObject
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 
 // Professional Colors matching studyhub.org.uk
 val StudyHubBlue = Color(0xFF1A5276)
@@ -59,233 +61,236 @@ val SidebarHeaderBlue = Color(0xFF1B2631)
 val BackgroundGray = Color(0xFFF8F9F9)
 
 // DAGDAG: Module Model
-data class Module(val title: String, val content: String)
+data class Module(val title: String = "", val content: String = "")
 
 // Data models
 data class Course(
-    val id: String,
-    val title: String,
-    val imageUrl: String,
-    val description: String,
-    val oldPrice: String,
-    val newPrice: String,
-    val rating: Float,
-    val students: Int,
-    val category: String,
+    val id: String = "",
+    val title: String = "",
+    val imageUrl: String = "",
+    val description: String = "",
+    val oldPrice: String = "",
+    val newPrice: String = "",
+    val rating: Float = 0f,
+    val students: Int = 0,
+    val category: String = "",
     val overview: String = "",
     val learningOutcomes: List<String> = emptyList(),
-    // DAGDAG: modules field
     val modules: List<Module> = emptyList()
 )
 
 data class Category(val name: String)
 
-// DAGDAG: Generator Function para sa Modules
-fun generateDefaultModules(courseTitle: String): List<Module> {
-    return (1..8).map { i ->
-        Module("Module $i: Core Essentials", "This comprehensive module provides specialized training for $courseTitle focusing on level $i requirements. It includes interactive lessons, practical exercises, and assessments to ensure professional mastery.")
+// Generator Function para sa Modules - Ginagawang iba-iba base sa title at category
+fun generateDefaultModules(courseTitle: String, category: String): List<Module> {
+    val prefix = when(category) {
+        "IT & SOFTWARE" -> "Technical"
+        "MANAGEMENT" -> "Leadership"
+        "TEACHING AND EDUCATION" -> "Pedagogical"
+        "BUSINESS" -> "Corporate"
+        "HEALTH AND FITNESS" -> "Wellness"
+        "HEALTH & SAFETY" -> "Compliance"
+        "ENGINEERING & TECHNOLOGY" -> "Structural"
+        "HEALTH AND SOCIAL CARE" -> "Caregiving"
+        else -> "Professional"
+    }
+
+    return (1..6).map { i ->
+        val moduleTitle = when(i) {
+            1 -> "Introduction to $courseTitle"
+            2 -> "Core Principles of $category"
+            3 -> "Advanced $prefix Strategies"
+            4 -> "$courseTitle: Implementation & Best Practices"
+            5 -> "Regulatory Framework in $category"
+            else -> "Final Case Study: $courseTitle in Practice"
+        }
+        val moduleContent = "This module provides an in-depth look into $moduleTitle. It covers the essential methodologies required to master $courseTitle, specifically tailored for the $category industry. Students will explore $prefix applications and real-world scenarios to ensure complete competency in level $i standards."
+
+        Module(moduleTitle, moduleContent)
     }
 }
 
-// Shared Course List for Detail Lookup
+// Static fallback in case DB is empty
 val sampleCourses = listOf(
-    // HEALTH AND FITNESS
-    Course("1", "Beauty Therapy Diploma: Skincare & Massage Level 7",
-        "https://images.unsplash.com/photo-1570172619644-dfd03ed5d881?q=80&w=400",
-        "CPD certified course for beauty professionals.", "£429", "£20", 4.8f, 3125, "HEALTH AND FITNESS",
-        "This level 7 diploma offers an in-depth exploration of advanced skincare and massage techniques. You will learn about skin anatomy, facial treatments, and the art of professional massage to provide high-quality therapy services.",
-        listOf("Understand skin anatomy and types", "Master advanced massage techniques", "Learn about essential oils and aromatherapy", "Develop professional salon ethics"),
-        generateDefaultModules("Beauty Therapy")),
-
-    Course("2", "Massage Therapy: Aromatherapy & Reflexology",
-        "https://images.unsplash.com/photo-1544161515-4ae6ce6db874?q=80&w=400",
-        "Deep dive into therapeutic massage.", "£429", "£20", 4.9f, 1200, "HEALTH AND FITNESS",
-        "Gain specialized knowledge in aromatherapy and reflexology. This course covers how to use essential oils for healing and how to apply pressure to reflex points on the feet and hands to improve overall health.",
-        listOf("Learn lymphatic drainage methods", "Identify reflexology points", "Practice safe aromatherapy application", "Enhance client relaxation techniques"),
-        generateDefaultModules("Massage Therapy")),
-
-    Course("10", "Fitness Instructor & Personal Training",
-        "https://images.unsplash.com/photo-1517836357463-d25dfeac3438?q=80&w=400",
-        "Become a certified fitness coach.", "£429", "£20", 4.5f, 500, "HEALTH AND FITNESS",
-        "Start your career in the fitness industry. This course provides the foundational knowledge required to design effective exercise programs and provide nutritional guidance to clients of all levels.",
-        listOf("Master exercise physiology", "Create customized nutrition plans", "Conduct fitness assessments", "Learn safe gym instruction"),
-        generateDefaultModules("Fitness Instructor")),
-
     // IT & SOFTWARE
-    Course("6", "SQL For Data Analytics & Database Development",
+    Course("it1", "Python Programming for Beginners",
+        "https://images.unsplash.com/photo-1526374965328-7f61d4dc18c5?q=80&w=400",
+        "Master Python from scratch with hands-on projects.", "£429", "£20", 4.7f, 5420, "IT & SOFTWARE",
+        "This course covers the basics of Python programming, including data types, control flow, and functions.",
+        listOf("Write Python scripts", "Understand OOP"),
+        generateDefaultModules("Python Programming", "IT & SOFTWARE")),
+    Course("it2", "Cyber Security Awareness Training",
+        "https://images.unsplash.com/photo-1550751827-4bd374c3f58b?q=80&w=400",
+        "Learn to protect yourself and your organization from cyber threats.", "£429", "£20", 4.9f, 2150, "IT & SOFTWARE",
+        "Understand common cyber attacks and how to implement security best practices.",
+        listOf("Identify phishing", "Secure networks"),
+        generateDefaultModules("Cyber Security", "IT & SOFTWARE")),
+    Course("it3", "SQL For Data Analytics & Database Development",
         "https://images.unsplash.com/photo-1544383835-bda2bc66a55d?q=80&w=400",
         "Master SQL for modern data analytics.", "£429", "£20", 4.8f, 1225, "IT & SOFTWARE",
-        "Data is the new oil. Learn how to extract, manipulate, and analyze data using SQL. This course covers everything from basic queries to complex database design and optimization.",
-        listOf("Write complex SQL queries", "Understand database design principles", "Perform data analysis with real-world sets", "Master Joins and Subqueries"),
-        generateDefaultModules("SQL Data")),
-
-    Course("9", "Cyber Security Training Level 3",
-        "https://images.unsplash.com/photo-1550751827-4bd374c3f58b?q=80&w=400",
-        "Secure systems from online threats.", "£429", "£20", 4.7f, 890, "IT & SOFTWARE",
-        "Protect digital assets and infrastructures. This course introduces the core concepts of cybersecurity, including network defense, ethical hacking, and risk management strategies.",
-        listOf("Identify network security vulnerabilities", "Understand cryptography basics", "Learn ethical hacking concepts", "Develop security protocols"),
-        generateDefaultModules("Cyber Security")),
-
-    Course("11", "Python Programming for Beginners",
-        "https://images.unsplash.com/photo-1526374965328-7f61d4dc18c5?q=80&w=400",
-        "Start your coding journey with Python.", "£429", "£20", 4.9f, 2500, "IT & SOFTWARE",
-        "Python is the most versatile language today. This beginner-friendly course teaches you the syntax, logic, and libraries needed to build automation scripts and basic applications.",
-        listOf("Master Python syntax", "Work with data structures", "Learn Object-oriented programming", "Use Python for automation"),
-        generateDefaultModules("Python Programming")),
+        "Learn how to extract, manipulate, and analyze data using SQL.",
+        listOf("Write complex queries", "Database design"),
+        generateDefaultModules("SQL Data", "IT & SOFTWARE")),
 
     // MANAGEMENT
-    Course("7", "Project Management Basic to Advanced",
-        "https://images.unsplash.com/photo-1531403009284-440f080d1e12?q=80&w=400",
-        "Complete project management roadmap.", "£429", "£20", 4.6f, 540, "MANAGEMENT",
-        "Become an effective project leader. Learn the methodologies used by professionals worldwide to deliver projects on time and within budget, from initiation to closure.",
-        listOf("Define clear project scopes", "Create realistic schedules", "Perform risk management", "Lead diverse project teams"),
-        generateDefaultModules("Project Management")),
-
-    Course("12", "Operations Management Level 5",
-        "https://images.unsplash.com/photo-1454165833767-027ff33027b4?q=80&w=400",
-        "Master supply chain and operations.", "£429", "£20", 4.4f, 300, "MANAGEMENT",
-        "Optimize business processes for maximum efficiency. This level 5 course covers supply chain management, quality control, and strategic planning for large-scale operations.",
-        listOf("Implement process improvements", "Master quality control techniques", "Optimize resource allocation", "Understand supply chain logistics"),
-        generateDefaultModules("Operations")),
-
-    Course("13", "Leadership & Team Management",
+    Course("m1", "Facilities Management Diploma",
+        "https://images.unsplash.com/photo-1497366216548-37526070297c?q=80&w=400",
+        "Professional diploma in facilities management.", "£429", "£20", 4.6f, 1890, "MANAGEMENT",
+        "Learn the essentials of managing physical facilities and operations.",
+        listOf("Manage maintenance", "Strategic planning"),
+        generateDefaultModules("Facilities Management", "MANAGEMENT")),
+    Course("m2", "Project Management Professional (PMP)",
+        "https://images.unsplash.com/photo-1531403001835-42a733075677?q=80&w=400",
+        "Comprehensive guide to project management success.", "£429", "£20", 4.8f, 3200, "MANAGEMENT",
+        "Prepare for PMP certification with real-world project scenarios.",
+        listOf("Project lifecycle", "Risk management"),
+        generateDefaultModules("Project Management", "MANAGEMENT")),
+    Course("m3", "Change Management Specialist",
         "https://images.unsplash.com/photo-1519389950473-47ba0277781c?q=80&w=400",
-        "Lead teams effectively.", "£429", "£20", 4.8f, 750, "MANAGEMENT",
-        "Great leaders are made, not born. Develop your emotional intelligence, communication skills, and conflict resolution abilities to manage and inspire high-performing teams.",
-        listOf("Master conflict resolution", "Apply motivation techniques", "Develop strategic vision", "Improve team communication"),
-        generateDefaultModules("Leadership")),
+        "Master the art of leading organizational change.", "£429", "£20", 4.7f, 1450, "MANAGEMENT",
+        "Equip yourself with tools to manage and implement change effectively.",
+        listOf("Lead transitions", "Stakeholder management"),
+        generateDefaultModules("Change Management", "MANAGEMENT")),
 
     // TEACHING AND EDUCATION
-    Course("8", "Advanced Teaching Assistant Diploma",
+    Course("edu1", "Level 3 Award in Education and Training (AET)",
         "https://images.unsplash.com/photo-1524178232363-1fb2b075b655?q=80&w=400",
-        "Empower students through better teaching.", "£429", "£20", 4.9f, 210, "TEACHING AND EDUCATION",
-        "Support students effectively in the classroom. This diploma covers advanced strategies for assisting teachers, supporting individual learning needs, and managing classroom behavior.",
-        listOf("Understand various learning styles", "Support classroom management", "Identify special education needs (SEN)", "Develop student engagement activities"),
-        generateDefaultModules("Teaching Assistant")),
-
-    Course("14", "Early Years Foundation Stage (EYFS)",
-        "https://images.unsplash.com/photo-1503676260728-1c00da094a0b?q=80&w=400",
-        "Early childhood education training.", "£429", "£20", 4.7f, 400, "TEACHING AND EDUCATION",
-        "Learn the statutory framework for early years development. This course focuses on child development stages, learning through play, and ensuring a safe environment for young children.",
-        listOf("Master child development stages", "Ensure safe learning environments", "Encourage learning through play", "Understand EYFS requirements"),
-        generateDefaultModules("EYFS")),
-
-    Course("15", "SEN Teaching Assistant",
-        "https://images.unsplash.com/photo-1544717297-fa154daaf762?q=80&w=400",
-        "Special Educational Needs support.", "£429", "£20", 4.6f, 320, "TEACHING AND EDUCATION",
-        "Specialize in supporting students with disabilities or learning difficulties. Learn how to adapt lessons, provide emotional support, and create inclusive educational environments.",
-        listOf("Implement inclusion strategies", "Support communication needs", "Manage behavioral challenges", "Adapt curriculum for SEN"),
-        generateDefaultModules("SEN Teaching")),
+        "Starting point for your career in teaching.", "£429", "£20", 4.9f, 2800, "TEACHING AND EDUCATION",
+        "A nationally recognized qualification for aspiring teachers.",
+        listOf("Lesson planning", "Assessment techniques"),
+        generateDefaultModules("Education and Training", "TEACHING AND EDUCATION")),
+    Course("edu2", "Special Educational Needs (SEN) Teaching",
+        "https://images.unsplash.com/photo-1509062522246-3755977927d7?q=80&w=400",
+        "Specialized training for SEN education professionals.", "£429", "£20", 4.8f, 1950, "TEACHING AND EDUCATION",
+        "Learn to support children with diverse learning needs.",
+        listOf("Understand SEN", "Inclusive teaching"),
+        generateDefaultModules("SEN Teaching", "TEACHING AND EDUCATION")),
+    Course("edu3", "Early Years Teacher Training",
+        "https://images.unsplash.com/photo-1544367567-0f2fcb009e0b?q=80&w=400",
+        "Kickstart your career in early childhood education.", "£429", "£20", 4.7f, 1600, "TEACHING AND EDUCATION",
+        "Essential skills for educating young children in their formative years.",
+        listOf("Child development", "Play-based learning"),
+        generateDefaultModules("Early Years", "TEACHING AND EDUCATION")),
 
     // BUSINESS
-    Course("5", "Interpreter Diploma Level 3",
-        "https://images.unsplash.com/photo-1521791136064-7986c2923216?q=80&w=400",
-        "Learn professional interpreting skills.", "£429", "£20", 5f, 302, "BUSINESS",
-        "Bridge the communication gap between languages. This level 3 diploma teaches professional interpreting techniques, code of ethics, and sector-specific terminology for business and legal environments.",
-        listOf("Master consecutive interpreting", "Follow professional ethics", "Use technical business terminology", "Improve listening and memory skills"),
-        generateDefaultModules("Interpreter")),
-
-    Course("16", "Digital Marketing Strategy",
+    Course("biz1", "Business Administration Level 3",
+        "https://images.unsplash.com/photo-1454165833767-02654e565883?q=80&w=400",
+        "Core skills for business administration professionals.", "£429", "£20", 4.6f, 2300, "BUSINESS",
+        "Comprehensive training on office management and business operations.",
+        listOf("Office productivity", "Communication skills"),
+        generateDefaultModules("Business Admin", "BUSINESS")),
+    Course("biz2", "Digital Marketing Strategy",
         "https://images.unsplash.com/photo-1460925895917-afdab827c52f?q=80&w=400",
-        "Grow businesses online.", "£429", "£20", 4.8f, 1100, "BUSINESS",
-        "Dominate the online marketplace. Learn how to create comprehensive digital marketing strategies using SEO, social media, email marketing, and paid advertising to drive business growth.",
-        listOf("Optimize for SEO", "Create effective content strategies", "Manage social media ads", "Analyze marketing data"),
-        generateDefaultModules("Digital Marketing")),
+        "Grow your business with effective digital marketing.", "£429", "£20", 4.8f, 3500, "BUSINESS",
+        "Learn SEO, Social Media, and Content Marketing strategies.",
+        listOf("Drive traffic", "Lead generation"),
+        generateDefaultModules("Digital Marketing", "BUSINESS")),
+    Course("biz3", "HR Management and Leadership",
+        "https://images.unsplash.com/photo-1521737604893-d14cc237f11d?q=80&w=400",
+        "Master human resource management and leadership.", "£429", "£20", 4.7f, 1750, "BUSINESS",
+        "Understand the role of HR in organizational success.",
+        listOf("Recruitment", "Employee relations"),
+        generateDefaultModules("HR Management", "BUSINESS")),
 
-    Course("17", "Business Analyst Certification",
-        "https://images.unsplash.com/photo-1507679799987-c73779587ccf?q=80&w=400",
-        "Analyze business data for growth.", "£429", "£20", 4.5f, 600, "BUSINESS",
-        "Become the link between IT and business. Learn how to analyze data to identify business needs, propose solutions, and improve processes through data-driven insights.",
-        listOf("Apply data visualization tools", "Gather project requirements", "Analyze business processes", "Facilitate stakeholder meetings"),
-        generateDefaultModules("Business Analyst")),
+    // HEALTH AND FITNESS
+    Course("fit1", "Beauty Therapy Diploma: Skincare & Massage",
+        "https://images.unsplash.com/photo-1570172619644-dfd03ed5d881?q=80&w=400",
+        "CPD certified course for beauty professionals.", "£429", "£20", 4.8f, 3125, "HEALTH AND FITNESS",
+        "Advanced skincare and massage techniques for professionals.",
+        listOf("Understand skin anatomy", "Master massage"),
+        generateDefaultModules("Beauty Therapy", "HEALTH AND FITNESS")),
+    Course("fit2", "Personal Trainer and Fitness Instructor",
+        "https://images.unsplash.com/photo-1571019613454-1cb2f99b2d8b?q=80&w=400",
+        "Launch your career as a certified fitness professional.", "£429", "£20", 4.9f, 2100, "HEALTH AND FITNESS",
+        "Comprehensive training in exercise science and personal training.",
+        listOf("Design workouts", "Client motivation"),
+        generateDefaultModules("Personal Trainer", "HEALTH AND FITNESS")),
+    Course("fit3", "Nutrition and Dietetics Diploma",
+        "https://images.unsplash.com/photo-1490818387583-1baba5e638af?q=80&w=400",
+        "Expert guide to healthy living and nutrition.", "£429", "£20", 4.7f, 1800, "HEALTH AND FITNESS",
+        "Learn the science of nutrition and its impact on health.",
+        listOf("Meal planning", "Health assessment"),
+        generateDefaultModules("Nutrition", "HEALTH AND FITNESS")),
 
     // HEALTH & SAFETY
-    Course("18", "Workplace Health and Safety Level 2",
-        "https://images.unsplash.com/photo-1581092918056-0c4c3acd3789?q=80&w=400",
-        "Safety standards for workplaces.", "£429", "£20", 4.7f, 1500, "HEALTH & SAFETY",
-        "Ensure a safe working environment. This course covers the legal responsibilities of employers and employees, hazard identification, and risk assessment protocols.",
-        listOf("Identify workplace hazards", "Perform risk assessments", "Understand safety regulations", "Implement emergency plans"),
-        generateDefaultModules("Workplace Safety")),
-
-    Course("19", "Fire Safety & Fire Marshal Training",
-        "https://images.unsplash.com/photo-1599700403969-f77b3aa74837?q=80&w=400",
-        "Prevent and manage fire risks.", "£429", "£20", 4.9f, 2000, "HEALTH & SAFETY",
-        "Become a designated fire marshal. Learn how to prevent fires, manage evacuation procedures, and use fire safety equipment correctly to protect lives and property.",
-        listOf("Identify fire risks", "Lead evacuation procedures", "Operate fire extinguishers", "Create fire safety reports"),
-        generateDefaultModules("Fire Safety")),
-
-    Course("20", "First Aid at Work",
-        "https://images.unsplash.com/photo-1516549655169-df83a0774514?q=80&w=400",
-        "Essential first aid skills.", "£429", "£20", 4.8f, 3000, "HEALTH & SAFETY",
-        "Be prepared for any medical emergency. This comprehensive course teaches life-saving skills including CPR, wound care, and managing unconscious patients until professional help arrives.",
-        listOf("Perform basic CPR", "Manage minor and major wounds", "Identify signs of shock", "Handle work-related injuries"),
-        generateDefaultModules("First Aid")),
+    Course("safe1", "Health and Safety Executive (HSE) Training",
+        "https://images.unsplash.com/photo-1584432810601-6c7f27d2362b?q=80&w=400",
+        "Essential health and safety training for workplace.", "£429", "£20", 4.9f, 2500, "HEALTH & SAFETY",
+        "Master the regulations and practices of workplace health and safety.",
+        listOf("Identify hazards", "Safety compliance"),
+        generateDefaultModules("HSE Training", "HEALTH & SAFETY")),
+    Course("safe2", "Fire Safety Awareness",
+        "https://images.unsplash.com/photo-1504194104404-433180773017?q=80&w=400",
+        "Prevent fires and save lives with fire safety knowledge.", "£429", "£20", 4.8f, 1500, "HEALTH & SAFETY",
+        "Understand fire risks and emergency evacuation procedures.",
+        listOf("Fire prevention", "Emergency response"),
+        generateDefaultModules("Fire Safety", "HEALTH & SAFETY")),
+    Course("safe3", "COSHH Risk Assessment",
+        "https://images.unsplash.com/photo-1530210124550-912dc1381cb8?q=80&w=400",
+        "Manage hazardous substances safely in the workplace.", "£429", "£20", 4.7f, 1200, "HEALTH & SAFETY",
+        "Learn how to conduct COSHH assessments effectively.",
+        listOf("Identify substances", "Control measures"),
+        generateDefaultModules("COSHH", "HEALTH & SAFETY")),
 
     // ENGINEERING & TECHNOLOGY
-    Course("4", "Level 3 Heating, Ventilation & Air Conditioning (HVAC)",
-        "https://images.unsplash.com/photo-1581094288338-2314dddb7ecb?q=80&w=400",
-        "Professional HVAC training.", "£429", "£20", 4.5f, 52, "ENGINEERING & TECHNOLOGY",
-        "Master the systems that control indoor environments. Learn about the installation, maintenance, and repair of heating, cooling, and ventilation systems for residential and commercial use.",
-        listOf("Understand refrigeration cycles", "Learn HVAC system maintenance", "Master safety protocols", "Identify system malfunctions"),
-        generateDefaultModules("HVAC")),
-
-    Course("21", "Electrical Engineering Level 3",
-        "https://images.unsplash.com/photo-1517077304055-6e89abf09801?q=80&w=400",
-        "Fundamentals of electrical systems.", "£429", "£20", 4.6f, 120, "ENGINEERING & TECHNOLOGY",
-        "Explore the principles of electricity. This course covers circuit analysis, power generation, and distribution systems, preparing you for a career in electrical engineering.",
-        listOf("Analyze electrical circuits", "Understand power distribution", "Follow electrical safety standards", "Work with electrical diagrams"),
-        generateDefaultModules("Electrical")),
-
-    Course("22", "Civil Engineering Principles",
-        "https://images.unsplash.com/photo-1503387762-592dea58ef23?q=80&w=400",
-        "Infrastructure and design basics.", "£429", "£20", 4.4f, 80, "ENGINEERING & TECHNOLOGY",
-        "Design the world around you. This course introduces the fundamental principles of structural mechanics, building materials, and surveying used in infrastructure projects.",
-        listOf("Master structural mechanics", "Identify building materials", "Learn surveying basics", "Understand civil design logic"),
-        generateDefaultModules("Civil Engineering")),
+    Course("eng1", "Basic Electrical Engineering",
+        "https://images.unsplash.com/photo-1498084393753-b411b2d26b34?q=80&w=400",
+        "Fundamentals of electrical systems and engineering.", "£429", "£20", 4.6f, 1400, "ENGINEERING & TECHNOLOGY",
+        "Introduction to circuits, power systems, and electrical design.",
+        listOf("Circuit analysis", "Electrical safety"),
+        generateDefaultModules("Electrical Engineering", "ENGINEERING & TECHNOLOGY")),
+    Course("eng2", "Civil Engineering Fundamentals",
+        "https://images.unsplash.com/photo-1541888946425-d81bb19480c5?q=80&w=400",
+        "Introduction to civil engineering principles.", "£429", "£20", 4.7f, 1100, "ENGINEERING & TECHNOLOGY",
+        "Learn about structures, transportation, and urban planning.",
+        listOf("Structural design", "Project planning"),
+        generateDefaultModules("Civil Engineering", "ENGINEERING & TECHNOLOGY")),
+    Course("eng3", "Renewable Energy Systems",
+        "https://images.unsplash.com/photo-1509391366360-fe5bb60213ad?q=80&w=400",
+        "Explore the future of sustainable energy technology.", "£429", "£20", 4.8f, 1600, "ENGINEERING & TECHNOLOGY",
+        "Master solar, wind, and other renewable energy solutions.",
+        listOf("Solar power", "Sustainability"),
+        generateDefaultModules("Renewable Energy", "ENGINEERING & TECHNOLOGY")),
 
     // HEALTH AND SOCIAL CARE
-    Course("3", "Counselling & Therapy Skills",
-        "https://images.unsplash.com/photo-1573497019940-1c28c88b4f3e?q=80&w=400",
-        "Professional counselling techniques.", "£429", "£20", 4.7f, 850, "HEALTH AND SOCIAL CARE",
-        "Develop the skills to support people through difficult times. This course teaches the psychological foundations of therapy and practical communication techniques for effective counselling.",
-        listOf("Develop active listening skills", "Understand psychological theories", "Build therapeutic relationships", "Manage client confidentiality"),
-        generateDefaultModules("Counselling")),
-
-    Course("23", "Social Care Level 3 Certificate",
-        "https://images.unsplash.com/photo-1576765608535-5f04d1e3f289?q=80&w=400",
-        "Caring for the community.", "£429", "£20", 4.8f, 450, "HEALTH AND SOCIAL CARE",
-        "Make a difference in the lives of vulnerable adults and children. Learn how to provide person-centered care, ensure safeguarding, and communicate effectively in a care setting.",
-        listOf("Master communication in care", "Identify safeguarding needs", "Provide person-centered support", "Understand social care laws"),
-        generateDefaultModules("Social Care")),
-
-    Course("24", "Mental Health Awareness",
+    Course("care1", "Adult Nursing and Social Care",
+        "https://images.unsplash.com/photo-1516549655169-df83a0774514?q=80&w=400",
+        "Core training for nursing and social care professionals.", "£429", "£20", 4.8f, 2200, "HEALTH AND SOCIAL CARE",
+        "Essential skills for providing quality care to adults.",
+        listOf("Patient care", "Social welfare"),
+        generateDefaultModules("Adult Nursing", "HEALTH AND SOCIAL CARE")),
+    Course("care2", "Mental Health Awareness",
         "https://images.unsplash.com/photo-1527137342181-19aab11a8ee8?q=80&w=400",
-        "Support mental well-being.", "£429", "£20", 4.9f, 900, "HEALTH AND SOCIAL CARE",
-        "Promote mental health understanding. This course covers various mental health disorders, how to recognize symptoms, and strategies for supporting individuals in crisis.",
-        listOf("Understand mental disorders", "Reduce mental health stigma", "Apply support strategies", "Improve emotional well-being"),
-        generateDefaultModules("Mental Health")),
+        "Support mental health and wellbeing in the community.", "£429", "£20", 4.9f, 3000, "HEALTH AND SOCIAL CARE",
+        "Learn to identify mental health issues and offer support.",
+        listOf("Support strategies", "Empathy skills"),
+        generateDefaultModules("Mental Health", "HEALTH AND SOCIAL CARE")),
+    Course("care3", "Safeguarding Vulnerable Adults",
+        "https://images.unsplash.com/photo-1576091160550-2173dba999ef?q=80&w=400",
+        "Essential training for protecting vulnerable adults.", "£429", "£20", 4.7f, 1850, "HEALTH AND SOCIAL CARE",
+        "Understand your responsibilities in safeguarding practices.",
+        listOf("Detect abuse", "Legal framework"),
+        generateDefaultModules("Safeguarding", "HEALTH AND SOCIAL CARE")),
 
     // QUALITY LICENCE SCHEME
-    Course("25", "QLS Level 5 Diploma in Human Resources",
-        "https://images.unsplash.com/photo-1521791136064-7986c2923216?q=80&w=400",
-        "HR management according to QLS.", "£429", "£20", 4.7f, 100, "QUALITY LICENCE SCHEME",
-        "Manage people strategically. This QLS endorsed diploma covers employee relations, recruitment planning, and performance management to help you excel in HR leadership.",
-        listOf("Manage employee relations", "Plan effective recruitment", "Implement performance management", "Understand HR legal frameworks"),
-        generateDefaultModules("Human Resources")),
-
-    Course("26", "QLS Level 4 Office Administration",
-        "https://images.unsplash.com/photo-1497215728101-856f4ea42174?q=80&w=400",
-        "Professional office management.", "£429", "£20", 4.6f, 150, "QUALITY LICENCE SCHEME",
-        "Run an efficient office. Master the administrative skills required for high-level office management, including data management, communication, and meeting organization.",
-        listOf("Communicate effectively in business", "Manage office data systems", "Organize professional meetings", "Improve administrative efficiency"),
-        generateDefaultModules("Office Admin")),
-
-    Course("27", "QLS Level 3 Customer Service",
-        "https://images.unsplash.com/photo-1534536281715-e28d76689b4d?q=80&w=400",
-        "Deliver excellence in care.", "£429", "£20", 4.8f, 200, "QUALITY LICENCE SCHEME",
-        "Provide world-class customer service. Learn how to handle complaints, build client loyalty, and communicate effectively to enhance the reputation of any business.",
-        listOf("Improve communication skills", "Handle difficult complaints", "Build long-term client loyalty", "Understand customer psychology"),
-        generateDefaultModules("Customer Service"))
+    Course("qls1", "QLS Level 4 Event Management",
+        "https://images.unsplash.com/photo-1511578314322-379afb476865?q=80&w=400",
+        "Master event planning with QLS certification.", "£429", "£20", 4.8f, 1300, "QUALITY LICENCE SCHEME",
+        "Professional training for planning and executing events.",
+        listOf("Event logistics", "Client management"),
+        generateDefaultModules("Event Management", "QUALITY LICENCE SCHEME")),
+    Course("qls2", "QLS Level 3 Interior Design",
+        "https://images.unsplash.com/photo-1616489953149-80894e63777c?q=80&w=400",
+        "Discover your creativity with QLS Interior Design.", "£429", "£20", 4.7f, 1550, "QUALITY LICENCE SCHEME",
+        "Learn the principles of color, space, and style in design.",
+        listOf("Space planning", "Style selection"),
+        generateDefaultModules("Interior Design", "QUALITY LICENCE SCHEME")),
+    Course("qls3", "QLS Level 5 Professional Photography",
+        "https://images.unsplash.com/photo-1516035069371-29a1b244cc32?q=80&w=400",
+        "Advanced photography skills with QLS recognition.", "£429", "£20", 4.9f, 1100, "QUALITY LICENCE SCHEME",
+        "Master the technical and creative aspects of professional photography.",
+        listOf("Studio lighting", "Post-processing"),
+        generateDefaultModules("Photography", "QUALITY LICENCE SCHEME"))
 )
 
 // Navigation Routes
@@ -297,8 +302,8 @@ sealed class Screen(val route: String) {
     data object CourseDetail : Screen("course_detail/{courseId}") {
         fun createRoute(courseId: String) = "course_detail/$courseId"
     }
-    data object LearningOutcomes : Screen("learning_outcomes/{courseId}") {
-        fun createRoute(courseId: String) = "learning_outcomes/$courseId"
+    data object CourseContent : Screen("course_content/{courseId}") {
+        fun createRoute(courseId: String) = "course_content/$courseId"
     }
 }
 
@@ -381,15 +386,15 @@ fun StudyHubApp() {
         ) { backStackEntry ->
             val courseId = backStackEntry.arguments?.getString("courseId") ?: ""
             CourseDetailScreen(courseId, auth, onBack = { navController.popBackStack() }, onEnrolled = {
-                navController.navigate(Screen.LearningOutcomes.createRoute(courseId))
+                navController.navigate(Screen.CourseContent.createRoute(courseId))
             })
         }
         composable(
-            route = Screen.LearningOutcomes.route,
+            route = Screen.CourseContent.route,
             arguments = listOf(navArgument("courseId") { type = NavType.StringType })
         ) { backStackEntry ->
             val courseId = backStackEntry.arguments?.getString("courseId") ?: ""
-            LearningOutcomesScreen(courseId, onBack = { navController.popBackStack() })
+            CourseContentScreen(courseId, onBack = { navController.popBackStack() })
         }
     }
 }
@@ -405,6 +410,28 @@ fun HomeScreen(userEmail: String, onNavigateToProfile: () -> Unit, onViewCourse:
 
     var selectedCategory by remember { mutableStateOf("ALL COURSES") }
     var searchQuery by remember { mutableStateOf("") }
+    
+    // DB Integration
+    val db = FirebaseFirestore.getInstance()
+    var coursesFromDb by remember { mutableStateOf<List<Course>>(emptyList()) }
+    var isLoading by remember { mutableStateOf(true) }
+
+    LaunchedEffect(Unit) {
+        try {
+            // Force Sync para sa 27 courses
+            sampleCourses.forEach { course ->
+                db.collection("courses").document(course.id).set(course)
+            }
+            
+            val snapshot = db.collection("courses").get().await()
+            coursesFromDb = snapshot.documents.mapNotNull { it.toObject<Course>() }
+        } catch (e: Exception) {
+            Log.e("Firestore", "Error fetching courses: ${e.message}")
+            coursesFromDb = sampleCourses // Fallback
+        } finally {
+            isLoading = false
+        }
+    }
 
     val categories = listOf(
         Category("ALL COURSES"),
@@ -419,14 +446,11 @@ fun HomeScreen(userEmail: String, onNavigateToProfile: () -> Unit, onViewCourse:
         Category("QUALITY LICENCE SCHEME")
     )
 
-    // Filtering logic: Combine Category and Search Query
-    val filteredCourses = sampleCourses.filter { course ->
+    val filteredCourses = coursesFromDb.filter { course ->
         val matchesCategory = selectedCategory == "ALL COURSES" || course.category == selectedCategory
         val matchesSearch = course.title.contains(searchQuery, ignoreCase = true) ||
                             course.description.contains(searchQuery, ignoreCase = true)
         matchesCategory && matchesSearch
-    }.let {
-        if (selectedCategory == "ALL COURSES") it else it.take(3)
     }
 
     ModalNavigationDrawer(
@@ -438,7 +462,10 @@ fun HomeScreen(userEmail: String, onNavigateToProfile: () -> Unit, onViewCourse:
             ) {
                 Spacer(modifier = Modifier.height(16.dp))
                 Column(
-                    modifier = Modifier.fillMaxWidth().clickable { onNavigateToProfile() }.padding(16.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onNavigateToProfile() }
+                        .padding(16.dp)
                 ) {
                     Icon(Icons.Default.AccountCircle, null, modifier = Modifier.size(64.dp), tint = StudyHubBlue)
                     Text(text = userEmail.split("@")[0], fontWeight = FontWeight.Bold, fontSize = 18.sp)
@@ -452,24 +479,19 @@ fun HomeScreen(userEmail: String, onNavigateToProfile: () -> Unit, onViewCourse:
                         color = StudyHubOrange,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
-                        modifier = Modifier.fillMaxWidth().clickable {
-                            selectedCategory = "ALL COURSES"
-                            scope.launch { drawerState.close() }
-                        }
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Text(
-                        "MY COURSES",
-                        color = StudyHubOrange,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.fillMaxWidth().clickable {
-                            scope.launch { drawerState.close() }
-                        }
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                selectedCategory = "ALL COURSES"
+                                scope.launch { drawerState.close() }
+                            }
                     )
                 }
 
-                Box(modifier = Modifier.fillMaxWidth().background(SidebarHeaderBlue).padding(16.dp)) {
+                Box(modifier = Modifier
+                    .fillMaxWidth()
+                    .background(SidebarHeaderBlue)
+                    .padding(16.dp)) {
                     Text("CATEGORIES", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                 }
 
@@ -524,13 +546,18 @@ fun HomeScreen(userEmail: String, onNavigateToProfile: () -> Unit, onViewCourse:
                 }
             }
         ) { padding ->
-            Column(modifier = Modifier.fillMaxSize().padding(padding).background(BackgroundGray)) {
-                // Search Bar - NOW FUNCTIONAL
+            Column(modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .background(BackgroundGray)) {
+                
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
                     placeholder = { Text("Search courses...", fontSize = 14.sp) },
-                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
                     trailingIcon = {
                         if (searchQuery.isNotEmpty()) {
                             IconButton(onClick = { searchQuery = "" }) {
@@ -547,37 +574,43 @@ fun HomeScreen(userEmail: String, onNavigateToProfile: () -> Unit, onViewCourse:
                     )
                 )
 
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    item {
-                        Text(
-                            text = if(selectedCategory == "ALL COURSES") {
-                                if (searchQuery.isEmpty()) "VIEWING ALL COURSES" else "SEARCH RESULTS FOR '$searchQuery'"
-                            } else {
-                                "TOP 3 COURSES IN $selectedCategory"
-                            },
-                            fontSize = 12.sp,
-                            color = Color.Gray,
-                            fontWeight = FontWeight.Bold
-                        )
+                if (isLoading) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(color = StudyHubBlue)
                     }
-
-                    items(filteredCourses) { course ->
-                        HorizontalCourseCard(course = course, onClick = { onViewCourse(course.id) })
-                    }
-
-                    if (filteredCourses.isEmpty()) {
+                } else {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
                         item {
-                            Box(modifier = Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
-                                Text("No courses found.", color = Color.Gray)
+                            Text(
+                                text = if(selectedCategory == "ALL COURSES") "VIEWING ALL COURSES" else "COURSES IN $selectedCategory",
+                                fontSize = 12.sp,
+                                color = Color.Gray,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+
+                        items(filteredCourses) { course ->
+                            HorizontalCourseCard(course = course, onClick = { onViewCourse(course.id) })
+                        }
+
+                        if (filteredCourses.isEmpty()) {
+                            item {
+                                Box(modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(32.dp), contentAlignment = Alignment.Center) {
+                                    Text("No courses found.", color = Color.Gray)
+                                }
                             }
                         }
-                    }
 
-                    item { Spacer(modifier = Modifier.height(80.dp)) }
+                        item { Spacer(modifier = Modifier.height(80.dp)) }
+                    }
                 }
             }
         }
@@ -587,58 +620,32 @@ fun HomeScreen(userEmail: String, onNavigateToProfile: () -> Unit, onViewCourse:
 @Composable
 fun HorizontalCourseCard(course: Course, onClick: () -> Unit) {
     Card(
-        modifier = Modifier.fillMaxWidth().clickable { onClick() },
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() },
         shape = RoundedCornerShape(4.dp),
         colors = CardDefaults.cardColors(containerColor = Color.White),
         elevation = CardDefaults.cardElevation(1.dp)
     ) {
-        Row(modifier = Modifier.padding(12.dp).height(IntrinsicSize.Min)) {
+        Row(modifier = Modifier
+            .padding(12.dp)
+            .height(IntrinsicSize.Min)) {
             AsyncImage(
                 model = course.imageUrl,
                 contentDescription = null,
-                modifier = Modifier.size(100.dp).clip(RoundedCornerShape(4.dp)),
+                modifier = Modifier
+                    .size(100.dp)
+                    .clip(RoundedCornerShape(4.dp)),
                 contentScale = ContentScale.Crop
             )
 
-            Column(modifier = Modifier.weight(1f).padding(horizontal = 12.dp)) {
+            Column(modifier = Modifier
+                .weight(1f)
+                .padding(horizontal = 12.dp)) {
                 Text(text = course.title, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(text = course.description, fontSize = 11.sp, color = Color.Gray, modifier = Modifier.padding(top = 4.dp))
-
                 Spacer(modifier = Modifier.weight(1f))
-
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.People, null, modifier = Modifier.size(14.dp), tint = Color.Gray)
-                    Text(" ${course.students} Students", fontSize = 11.sp, color = Color.Gray)
-                }
-            }
-
-            Column(horizontalAlignment = Alignment.End, modifier = Modifier.width(90.dp)) {
-                Text(text = course.oldPrice, fontSize = 12.sp, color = Color.LightGray, textDecoration = TextDecoration.LineThrough)
-                Text(text = course.newPrice, fontSize = 18.sp, color = StudyHubOrange, fontWeight = FontWeight.Bold)
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                OutlinedButton(
-                    onClick = onClick,
-                    modifier = Modifier.fillMaxWidth().height(32.dp),
-                    contentPadding = PaddingValues(0.dp),
-                    shape = RoundedCornerShape(4.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, StudyHubOrange)
-                ) {
-                    Text("View Course", fontSize = 10.sp, color = StudyHubOrange)
-                }
-
-                Spacer(modifier = Modifier.height(4.dp))
-
-                Button(
-                    onClick = { },
-                    modifier = Modifier.fillMaxWidth().height(32.dp),
-                    contentPadding = PaddingValues(0.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = StudyHubOrange),
-                    shape = RoundedCornerShape(4.dp)
-                ) {
-                    Text("Add to Cart", fontSize = 10.sp, color = Color.White)
-                }
+                Text("View Details", color = StudyHubOrange, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -648,14 +655,8 @@ fun HorizontalCourseCard(course: Course, onClick: () -> Unit) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SignUpScreen(auth: FirebaseAuth?, onSignUpSuccess: (String) -> Unit, onNavigateToLogin: () -> Unit) {
-    var username by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    var confirmPassword by remember { mutableStateOf("") }
-    var fullName by remember { mutableStateOf("") }
-    var location by remember { mutableStateOf("") }
-    var phone by remember { mutableStateOf("") }
-
     var isLoading by remember { mutableStateOf(false) }
     val context = LocalContext.current
 
@@ -671,101 +672,29 @@ fun SignUpScreen(auth: FirebaseAuth?, onSignUpSuccess: (String) -> Unit, onNavig
             )
         }
     ) { innerPadding ->
-        LazyColumn(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
                 .padding(horizontal = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.Center
         ) {
-            item {
-                Text("ACCOUNT DETAILS", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = Color.Gray)
-                Spacer(modifier = Modifier.height(16.dp))
-                SignUpField(label = "Username (required)", value = username, onValueChange = { username = it })
-                SignUpField(label = "Email Address (required)", value = email, onValueChange = { email = it }, keyboardType = KeyboardType.Email)
-
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        SignUpField(label = "Choose a Password", value = password, onValueChange = { password = it }, isPassword = true)
+            OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text("Email") }, modifier = Modifier.fillMaxWidth())
+            Spacer(modifier = Modifier.height(16.dp))
+            OutlinedTextField(value = password, onValueChange = { password = it }, label = { Text("Password") }, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+            Spacer(modifier = Modifier.height(24.dp))
+            if (isLoading) CircularProgressIndicator(color = StudyHubBlue) else {
+                Button(onClick = {
+                    isLoading = true
+                    auth?.createUserWithEmailAndPassword(email.trim(), password.trim())?.addOnCompleteListener { task ->
+                        isLoading = false
+                        if (task.isSuccessful) onSignUpSuccess(email) else Toast.makeText(context, "Error: ${task.exception?.message}", Toast.LENGTH_SHORT).show()
                     }
-                    Column(modifier = Modifier.weight(1f)) {
-                        SignUpField(label = "Confirm Password", value = confirmPassword, onValueChange = { confirmPassword = it }, isPassword = true)
-                    }
+                }, modifier = Modifier.fillMaxWidth().height(50.dp)) {
+                    Text("Complete Sign Up")
                 }
-            }
-
-            item {
-                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-                Text("PROFILE DETAILS", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = Color.Gray)
-                Spacer(modifier = Modifier.height(16.dp))
-                SignUpField(label = "Your Full Name (required)", value = fullName, onValueChange = { fullName = it })
-                SignUpField(label = "Location", value = location, onValueChange = { location = it })
-                SignUpField(label = "Phone", value = phone, onValueChange = { phone = it }, keyboardType = KeyboardType.Phone)
-            }
-
-            item {
-                Spacer(modifier = Modifier.height(24.dp))
-                if (isLoading) {
-                    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = StudyHubBlue)
-                    }
-                } else {
-                    Button(
-                        onClick = {
-                            if (password != confirmPassword) {
-                                Toast.makeText(context, "Passwords do not match", Toast.LENGTH_SHORT).show()
-                                return@Button
-                            }
-                            if (username.isBlank() || email.isBlank() || fullName.isBlank()) {
-                                Toast.makeText(context, "Please fill required fields", Toast.LENGTH_SHORT).show()
-                                return@Button
-                            }
-
-                            Log.d("SignUp", "Creating account for $username ($fullName) at $location, phone: $phone")
-
-                            if (auth == null) {
-                                onSignUpSuccess(email)
-                            } else {
-                                isLoading = true
-                                auth.createUserWithEmailAndPassword(email.trim(), password.trim())
-                                    .addOnCompleteListener { task ->
-                                        isLoading = false
-                                        if (task.isSuccessful) {
-                                            onSignUpSuccess(email)
-                                        } else {
-                                            Toast.makeText(context, "Error: ${task.exception?.message}", Toast.LENGTH_SHORT).show()
-                                        }
-                                    }
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth().height(50.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = StudyHubBlue),
-                        shape = RoundedCornerShape(8.dp),
-                        enabled = username.isNotBlank() && email.isNotBlank() && password.isNotBlank() && fullName.isNotBlank()
-                    ) {
-                        Text("Complete Sign Up", fontWeight = FontWeight.Bold)
-                    }
-                }
-                Spacer(modifier = Modifier.height(40.dp))
             }
         }
-    }
-}
-
-@Composable
-fun SignUpField(label: String, value: String, onValueChange: (String) -> Unit, isPassword: Boolean = false, keyboardType: KeyboardType = KeyboardType.Text) {
-    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-        Text(text = label, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = Color.DarkGray)
-        Spacer(modifier = Modifier.height(4.dp))
-        OutlinedTextField(
-            value = value,
-            onValueChange = onValueChange,
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(4.dp),
-            singleLine = true,
-            visualTransformation = if (isPassword) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
-            keyboardOptions = KeyboardOptions(keyboardType = keyboardType)
-        )
     }
 }
 
@@ -775,7 +704,7 @@ fun SignUpField(label: String, value: String, onValueChange: (String) -> Unit, i
 fun ProfileScreen(userEmail: String, onLogout: () -> Unit, onBack: () -> Unit) {
     Scaffold(
         topBar = {
-            TopAppBar(title = { Text("My Profile", fontWeight = FontWeight.Bold) }, navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) } })
+            TopAppBar(title = { Text("Profile", fontWeight = FontWeight.Bold) }, navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) } })
         }
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -783,17 +712,16 @@ fun ProfileScreen(userEmail: String, onLogout: () -> Unit, onBack: () -> Unit) {
                 Icon(Icons.Default.Person, null, modifier = Modifier.size(60.dp), tint = StudyHubBlue)
             }
             Spacer(modifier = Modifier.height(24.dp))
-            Text(text = userEmail.split("@")[0].uppercase(), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            Text(text = userEmail, style = MaterialTheme.typography.bodyLarge, color = Color.Gray)
+            Text(userEmail, style = MaterialTheme.typography.bodyLarge, color = Color.Gray)
             Spacer(modifier = Modifier.height(40.dp))
-            Button(onClick = onLogout, modifier = Modifier.fillMaxWidth().height(50.dp), colors = ButtonDefaults.buttonColors(containerColor = Color.Red), shape = RoundedCornerShape(12.dp)) {
+            Button(onClick = onLogout, modifier = Modifier.fillMaxWidth().height(50.dp), colors = ButtonDefaults.buttonColors(containerColor = Color.Red)) {
                 Text("Logout", color = Color.White, fontWeight = FontWeight.Bold)
             }
         }
     }
 }
 
-// -------------------- AUTH SCREENS --------------------
+// -------------------- LOGIN SCREEN --------------------
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LoginScreen(auth: FirebaseAuth?, onLoginSuccess: (String) -> Unit, onNavigateToSignUp: () -> Unit) {
@@ -804,11 +732,10 @@ fun LoginScreen(auth: FirebaseAuth?, onLoginSuccess: (String) -> Unit, onNavigat
     Column(modifier = Modifier.fillMaxSize().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Icon(Icons.Default.School, null, tint = StudyHubBlue, modifier = Modifier.size(80.dp))
         Text("StudyHub", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, color = StudyHubBlue)
-        Spacer(modifier = Modifier.height(40.dp))
-        if (auth == null) Text("Demo Mode", color = Color.Red, style = MaterialTheme.typography.labelSmall)
-        OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text("Email") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp))
+        Spacer(modifier = Modifier.height(32.dp))
+        OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text("Email") }, modifier = Modifier.fillMaxWidth())
         Spacer(modifier = Modifier.height(16.dp))
-        OutlinedTextField(value = password, onValueChange = { password = it }, label = { Text("Password") }, modifier = Modifier.fillMaxWidth(), visualTransformation = PasswordVisualTransformation(), shape = RoundedCornerShape(15.dp))
+        OutlinedTextField(value = password, onValueChange = { password = it }, label = { Text("Password") }, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
         Spacer(modifier = Modifier.height(24.dp))
         if (isLoading) CircularProgressIndicator(color = StudyHubBlue) else {
             Button(onClick = {
@@ -819,8 +746,10 @@ fun LoginScreen(auth: FirebaseAuth?, onLoginSuccess: (String) -> Unit, onNavigat
                         if (task.isSuccessful) onLoginSuccess(email) else Toast.makeText(context, "Error: ${task.exception?.message}", Toast.LENGTH_SHORT).show()
                     }
                 }
-            }, modifier = Modifier.fillMaxWidth().height(50.dp), colors = ButtonDefaults.buttonColors(containerColor = StudyHubBlue), shape = RoundedCornerShape(15.dp)) { Text("Login") }
-            TextButton(onClick = onNavigateToSignUp) { Text("Don't have an account? Sign Up", color = StudyHubBlue) }
+            }, modifier = Modifier.fillMaxWidth().height(50.dp)) {
+                Text("Login")
+            }
+            TextButton(onClick = onNavigateToSignUp) { Text("Don't have an account? Sign Up") }
         }
     }
 }
@@ -828,209 +757,118 @@ fun LoginScreen(auth: FirebaseAuth?, onLoginSuccess: (String) -> Unit, onNavigat
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CourseDetailScreen(courseId: String, auth: FirebaseAuth?, onBack: () -> Unit, onEnrolled: () -> Unit) {
-    val course = sampleCourses.find { it.id == courseId } ?: sampleCourses[0]
-    val context = LocalContext.current
+    var course by remember { mutableStateOf<Course?>(null) }
+    val db = FirebaseFirestore.getInstance()
+    
+    LaunchedEffect(courseId) {
+        val doc = db.collection("courses").document(courseId).get().await()
+        course = doc.toObject<Course>()
+    }
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("Course Information") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) }
-                }
-            )
+            TopAppBar(title = { Text("Course Information") }, navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) } })
         }
     ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .padding(16.dp)
-                .verticalScroll(rememberScrollState())
-        ) {
-            AsyncImage(
-                model = course.imageUrl,
-                contentDescription = null,
-                modifier = Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(12.dp)),
-                contentScale = ContentScale.Crop
-            )
-            Spacer(modifier = Modifier.height(24.dp))
-
-            Text(text = course.title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = StudyHubBlue)
-            Text(text = "Category: ${course.category} | Course ID: ${course.id}", style = MaterialTheme.typography.labelMedium, color = Color.Gray)
-
-            Spacer(modifier = Modifier.height(24.dp))
-
-            Text(text = "Course Overview", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(text = course.overview, style = MaterialTheme.typography.bodyLarge, color = Color.DarkGray)
-
-            Spacer(modifier = Modifier.height(24.dp))
-
-            Text(text = "Description", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(text = course.description, style = MaterialTheme.typography.bodyMedium, color = Color.DarkGray)
-
-            Spacer(modifier = Modifier.height(32.dp))
-
-            Button(
-                onClick = {
-                    val currentUser = auth?.currentUser
-                    if (currentUser != null) {
-                        val db = FirebaseFirestore.getInstance()
-                        val enrollment = hashMapOf(
-                            "userId" to currentUser.uid,
-                            "userEmail" to currentUser.email,
-                            "courseId" to course.id,
-                            "courseTitle" to course.title,
-                            "timestamp" to com.google.firebase.Timestamp.now()
-                        )
-                        db.collection("enrollments").add(enrollment)
-                    }
+        course?.let { c ->
+            Column(modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp).verticalScroll(rememberScrollState())) {
+                AsyncImage(model = c.imageUrl, contentDescription = null, modifier = Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop)
+                Spacer(modifier = Modifier.height(24.dp))
+                Text(text = c.title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = StudyHubBlue)
+                Text(text = c.overview, modifier = Modifier.padding(vertical = 16.dp))
+                Button(onClick = {
+                    val uid = auth?.currentUser?.uid ?: "DemoUser"
+                    db.collection("enrollments").add(mapOf("userId" to uid, "courseId" to c.id, "timestamp" to com.google.firebase.Timestamp.now()))
                     onEnrolled()
-                },
-                modifier = Modifier.fillMaxWidth().height(50.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = StudyHubBlue),
-                shape = RoundedCornerShape(12.dp)
-            ) {
-                Text("Enroll Now for ${course.newPrice}", fontWeight = FontWeight.Bold)
+                }, modifier = Modifier.fillMaxWidth().height(50.dp)) {
+                    Text("Enroll Now", fontWeight = FontWeight.Bold)
+                }
             }
-            Spacer(modifier = Modifier.height(24.dp))
-        }
+        } ?: Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
     }
 }
 
+// -------------------- COURSE CONTENT SCREEN (MODULES) --------------------
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LearningOutcomesScreen(courseId: String, onBack: () -> Unit) {
-    val course = sampleCourses.find { it.id == courseId } ?: sampleCourses[0]
-    // DAGDAG: State para sa bawat module (1-8)
-    var expandedModuleIndex by remember { mutableStateOf(-1) }
+fun CourseContentScreen(courseId: String, onBack: () -> Unit) {
+    var course by remember { mutableStateOf<Course?>(null) }
+    val db = FirebaseFirestore.getInstance()
+
+    LaunchedEffect(courseId) {
+        val doc = db.collection("courses").document(courseId).get().await()
+        course = doc.toObject<Course>()
+    }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Learning Outcomes", fontWeight = FontWeight.Bold) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                }
+                title = { Text("Course Study", fontWeight = FontWeight.Bold) },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) } }
             )
         }
     ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .padding(16.dp)
-                .verticalScroll(rememberScrollState())
-        ) {
-            Text(
-                text = "Course: ${course.title}",
-                style = MaterialTheme.typography.titleLarge,
-                color = StudyHubBlue,
-                fontWeight = FontWeight.Bold
-            )
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // DAGDAG: Module Section 1-8
-            Text(
-                text = "Course Modules (1-8)",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
-            Text(text = "Tap a module to see information.", fontSize = 12.sp, color = Color.Gray)
-            Spacer(modifier = Modifier.height(8.dp))
-
-            // Ginagawa ang 8 modules dynamically
-            repeat(8) { index ->
-                val moduleNumber = index + 1
-                val isExpanded = expandedModuleIndex == index
-
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 4.dp)
-                        .clickable { expandedModuleIndex = if (isExpanded) -1 else index }
-                        .animateContentSize(),
-                    shape = RoundedCornerShape(8.dp),
-                    colors = CardDefaults.cardColors(containerColor = if(isExpanded) StudyHubBlue.copy(alpha = 0.1f) else Color.White),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, if(isExpanded) StudyHubBlue else Color.LightGray)
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = if (isExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                                contentDescription = null,
-                                tint = StudyHubBlue
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "Module $moduleNumber: ${getModuleTitle(moduleNumber, course.title)}",
-                                fontWeight = FontWeight.Bold,
-                                color = if (isExpanded) StudyHubBlue else Color.Black
-                            )
-                        }
-
-                        if (isExpanded) {
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                text = getModuleInfo(moduleNumber, course.title),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = Color.DarkGray
-                            )
-                        }
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(24.dp))
-            Text(
-                text = "Expected Learning Outcomes:",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-
-            if (course.learningOutcomes.isEmpty()) {
-                Text("No outcomes defined yet for this course.")
-            } else {
-                course.learningOutcomes.forEach { outcome ->
+        course?.let { c ->
+            Column(modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp).verticalScroll(rememberScrollState())) {
+                Text(text = c.title, style = MaterialTheme.typography.headlineSmall, color = StudyHubBlue, fontWeight = FontWeight.Bold)
+                Spacer(modifier = Modifier.height(16.dp))
+                
+                Text(text = "Learning Outcomes", fontWeight = FontWeight.Bold, color = StudyHubOrange)
+                c.learningOutcomes.forEach { outcome ->
                     Row(modifier = Modifier.padding(vertical = 4.dp)) {
-                        Icon(Icons.Default.Check, contentDescription = null, tint = StudyHubOrange, modifier = Modifier.size(20.dp))
+                        Icon(Icons.Default.Check, null, tint = StudyHubOrange, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text(text = outcome, style = MaterialTheme.typography.bodyLarge)
+                        Text(text = outcome, fontSize = 14.sp)
                     }
                 }
+                
+                Spacer(modifier = Modifier.height(24.dp))
+                Text(text = "Course Modules", fontWeight = FontWeight.Bold, color = StudyHubBlue, fontSize = 18.sp)
+                Spacer(modifier = Modifier.height(8.dp))
+                
+                c.modules.forEach { module ->
+                    ExpandableModuleItem(module)
+                }
+                
+                Spacer(modifier = Modifier.height(32.dp))
+                Button(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("Back to Dashboard") }
             }
+        } ?: Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+    }
+}
 
-            Spacer(modifier = Modifier.height(32.dp))
-            Button(
-                onClick = onBack,
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(containerColor = StudyHubBlue)
-            ) {
-                Text("Go Back to Dashboard")
+@Composable
+fun ExpandableModuleItem(module: Module) {
+    var expanded by remember { mutableStateOf(false) }
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp)
+            .clickable { expanded = !expanded }
+            .animateContentSize(),
+        shape = RoundedCornerShape(8.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        elevation = CardDefaults.cardElevation(2.dp)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                    contentDescription = null,
+                    tint = StudyHubBlue
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = module.title,
+                    fontWeight = FontWeight.Bold,
+                    color = StudyHubBlue,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            if (expanded) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(text = module.content, fontSize = 14.sp, color = Color.DarkGray)
             }
         }
     }
-}
-
-// DAGDAG: Helper functions para sa dynamic content ng modules
-fun getModuleTitle(num: Int, title: String): String {
-    return when(num) {
-        1 -> "Introduction to the Field"
-        2 -> "Core Fundamentals"
-        3 -> "Practical Applications"
-        4 -> "Advanced Techniques"
-        5 -> "Industry Standards"
-        6 -> "Case Studies & Analysis"
-        7 -> "Professional Ethics"
-        else -> "Final Mastery & Assessment"
-    }
-}
-
-fun getModuleInfo(num: Int, title: String): String {
-    return "Detailed information for Module $num of $title. This section covers key concepts, step-by-step guides, and interactive learning materials designed to help you master the subject efficiently."
 }
